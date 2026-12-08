@@ -239,8 +239,40 @@ extension PanelModuleView {
                     PanelBarRow(label: wifi.ssid ?? "Signal", value: signalValue(wifi),
                                 fraction: quality, tint: tint)
                 }
+                networkProcesses
                 history()
             }
+        }
+    }
+
+    /// The processes moving the most data, for the same reason the memory module
+    /// lists its own: a user looking at a busy network reading is asking what is
+    /// using it. Only processes moving data are listed, as the disk ranking does, and
+    /// the heading stays with a note while the first reading after opening is taken.
+    @ViewBuilder
+    private var networkProcesses: some View {
+        if let processes = engine.processes.value {
+            let read = processes.processes.contains { $0.networkBytesPerSecond != nil }
+            let ranked = processes.processes
+                .filter { ($0.networkBytesPerSecond ?? 0) > 0 }
+                .sorted { ($0.networkBytesPerSecond ?? 0) > ($1.networkBytesPerSecond ?? 0) }
+                .prefix(PanelSettings.processRowCount)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Top processes")
+                    .font(Design.Text.label)
+                    .foregroundStyle(Design.Palette.secondaryText)
+                    .padding(.bottom, Design.Space.xxs)
+                if ranked.isEmpty {
+                    Text(read ? "No network activity" : "Measuring…")
+                        .font(Design.Text.body)
+                        .foregroundStyle(Design.Palette.secondaryText)
+                } else {
+                    ForEach(Array(ranked)) { process in
+                        processRow(process, value: formatter.networkRate(process.networkBytesPerSecond ?? 0))
+                    }
+                }
+            }
+            .padding(.top, Design.Space.s)
         }
     }
 
