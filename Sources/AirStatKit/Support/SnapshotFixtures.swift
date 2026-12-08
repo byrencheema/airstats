@@ -285,9 +285,9 @@ public enum SnapshotFixtures {
     }
 
     public static func processes(topCPU: Double = 46.2) -> ProcessSnapshot {
-        // Disk and power do not follow CPU, so each sort puts a different process on
-        // top: mds_stores indexing leads Disk, WindowServer driving the display leads
-        // Energy.
+        // Disk, power and network do not follow CPU, so each ranking puts a different
+        // process on top: mds_stores indexing leads Disk, WindowServer driving the
+        // display leads Energy, and a Chrome tab downloading leads Network.
         let names: [(String, Double, UInt64, Int, Double, Double)] = [
             ("Xcode", topCPU, 4_284_432_384, 41, 2_400_000, topCPU * 0.021),
             ("kernel_task", topCPU * 0.42, 1_842_216_960, 612, 1_100_000, topCPU * 0.012),
@@ -296,6 +296,11 @@ public enum SnapshotFixtures {
             ("swift-frontend", topCPU * 0.19, 1_284_046_848, 9, 8_600_000, topCPU * 0.007),
             ("Music", topCPU * 0.08, 412_663_808, 17, 180_000, topCPU * 0.002),
             ("mds_stores", topCPU * 0.05, 186_646_528, 11, 31_000_000, topCPU * 0.001),
+        ]
+        // Received and sent bytes per second, by row. Kept out of the tuple above,
+        // which is already at the size the type checker will tolerate.
+        let network: [(Double, Double)] = [
+            (182_000, 64_000), (0, 0), (0, 0), (1_840_000, 41_000), (0, 0), (316_000, 2_400), (0, 0),
         ]
         return ProcessSnapshot(
             processes: names.enumerated().map { index, entry in
@@ -306,7 +311,9 @@ public enum SnapshotFixtures {
                            startTime: referenceDate.addingTimeInterval(-3_600),
                            diskReadBytesPerSecond: entry.4 * 0.7,
                            diskWriteBytesPerSecond: entry.4 * 0.3,
-                           powerWatts: entry.5)
+                           powerWatts: entry.5,
+                           networkReceiveBytesPerSecond: network[index].0,
+                           networkSendBytesPerSecond: network[index].1)
             },
             totalProcessCount: 648,
             totalThreadCount: 2_314

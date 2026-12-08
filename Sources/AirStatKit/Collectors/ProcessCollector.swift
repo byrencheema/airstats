@@ -24,6 +24,10 @@ public final class ProcessCollector: MetricSource {
     /// on the other. Reading rusage for every process would double the collector's
     /// cost, so instead twice the tail is fetched and trimmed on the displayed figure.
     private static let memoryCandidateLimit = 20
+    /// Ranked by CPU, the top 50 also miss the processes moving the most data: a
+    /// download is a few percent of a core. These rows are the busiest network users
+    /// outside the other cuts, so a network-ranked list has them to rank.
+    private static let networkRowLimit = 10
 
     /// Cumulative per-process counters carried between samples, keyed by pid.
     private struct Baseline {
@@ -57,6 +61,7 @@ public final class ProcessCollector: MetricSource {
     /// Cleared for good the first time the kernel refuses the zone query.
     private var threadZoneReadable = true
     private var pathBuffer = [CChar]()
+    private let networkMeter = ProcessNetworkMeter()
 
     public init() {}
 
@@ -84,6 +89,14 @@ public final class ProcessCollector: MetricSource {
         ownPIDBuffer = []
         candidates = []
         pathBuffer = []
+        networkMeter.stop()
+    }
+
+    /// Releases the network subscription when the panel closes. It is the one part of
+    /// this collector that costs something between samples: the kernel messages it
+    /// for every socket opened or closed on the machine.
+    public func releaseNetworkMeter() {
+        networkMeter.stop()
     }
 
     public func collect(context: SampleContext) -> MetricState<ProcessSnapshot> {
@@ -159,6 +172,18 @@ public final class ProcessCollector: MetricSource {
             baselines = baselines.filter { $0.value.seenAt == current }
         }
 
+        // Read even while rebaselining, since this read is the meter's own baseline.
+        // Only for the panel: the peak witness reads processes twice a minute with
+        // the panel closed, and nothing it records ranks by network.
+        var networkRates: [pid_t: ProcessNetworkMeter.Rate]?
+        if context.activity >= .panel {
+            if networkMeter.isRunning || networkMeter.start() {
+                networkRates = networkMeter.read()
+            }
+        } else {
+            networkMeter.stop()
+        }
+
         // See `CPUCollector`: a first sample with nothing to difference against is
         // pending, not failed.
         guard !rebaselining else {
@@ -168,24 +193,30 @@ public final class ProcessCollector: MetricSource {
         candidates.sort { $0.cpuPercent > $1.cpuPercent }
 
         var rows: [ProcessRow] = []
-        rows.reserveCapacity(Self.rowLimit + Self.memoryRowLimit)
+        rows.reserveCapacity(Self.rowLimit + Self.memoryRowLimit + Self.networkRowLimit)
         for candidate in candidates.prefix(Self.rowLimit) {
-            if let row = buildRow(candidate, elapsed: context.elapsed) { rows.append(row) }
+            if let row = buildRow(candidate, elapsed: context.elapsed, networkRates: networkRates) {
+                rows.append(row)
+            }
         }
 
-        // Rows stay in CPU order end to end: the memory picks all sit below the CPU
-        // cut by construction, and are re-sorted among themselves so the tail of the
-        // list is ordered the same way as its head.
+        // Rows stay in CPU order end to end: the memory and network picks all sit
+        // below the CPU cut by construction, and are re-sorted among themselves so the
+        // tail of the list is ordered the same way as its head.
+        var tail: [ProcessRow] = []
         if candidates.count > Self.rowLimit {
             candidates[Self.rowLimit...].sort { $0.residentBytes > $1.residentBytes }
             let tailEnd = min(candidates.count, Self.rowLimit + Self.memoryCandidateLimit)
-            var tail = candidates[Self.rowLimit..<tailEnd]
-                .compactMap { buildRow($0, elapsed: context.elapsed) }
+            tail = candidates[Self.rowLimit..<tailEnd]
+                .compactMap { buildRow($0, elapsed: context.elapsed, networkRates: networkRates) }
             tail.sort { $0.memoryBytes > $1.memoryBytes }
             tail.removeLast(max(0, tail.count - Self.memoryRowLimit))
-            tail.sort { $0.cpuPercent > $1.cpuPercent }
-            rows.append(contentsOf: tail)
         }
+        if let networkRates {
+            tail += networkTail(networkRates, excluding: rows + tail, elapsed: context.elapsed)
+        }
+        tail.sort { $0.cpuPercent > $1.cpuPercent }
+        rows.append(contentsOf: tail)
 
         // `totalThreads` only covers processes this uid may inspect, which is ~60% of
         // them. The kernel's `threads` zone counts every live thread on the machine and
@@ -226,9 +257,65 @@ public final class ProcessCollector: MetricSource {
         return nil
     }
 
+    /// The busiest network users not already listed.
+    private func networkTail(_ rates: [pid_t: ProcessNetworkMeter.Rate],
+                             excluding rows: [ProcessRow],
+                             elapsed: TimeInterval) -> [ProcessRow] {
+        let listed = Set(rows.map(\.pid))
+        let busiest = rates
+            .filter { !listed.contains($0.key) }
+            .sorted {
+                $0.value.receiveBytesPerSecond + $0.value.sendBytesPerSecond
+                    > $1.value.receiveBytesPerSecond + $1.value.sendBytesPerSecond
+            }
+            .prefix(Self.networkRowLimit)
+        var tail: [ProcessRow] = []
+        for (pid, _) in busiest {
+            if let candidate = candidates.first(where: { $0.pid == pid }) {
+                if let row = buildRow(candidate, elapsed: elapsed, networkRates: rates) { tail.append(row) }
+            } else if let row = buildOtherUserRow(pid, rate: rates[pid]) {
+                tail.append(row)
+            }
+        }
+        return tail
+    }
+
+    /// A row for a process owned by another user, which is where system downloads
+    /// (softwareupdated, mDNSResponder) live. The kernel refuses its task info and
+    /// rusage to this uid, but not its short BSD info or path, so it gets a name, an
+    /// icon and its network rates. Its CPU and memory read zero, which no list ranks
+    /// high: these rows exist for the network ranking only.
+    private func buildOtherUserRow(_ pid: pid_t, rate: ProcessNetworkMeter.Rate?) -> ProcessRow? {
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+        let read = withUnsafeMutablePointer(to: &info) {
+            proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, $0, size)
+        }
+        guard read == size else { return nil }
+
+        let pathLength = pathBuffer.withUnsafeMutableBufferPointer {
+            proc_pidpath(pid, $0.baseAddress, UInt32($0.count))
+        }
+        let path: String? = pathLength > 0
+            ? pathBuffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+            : nil
+        // pbsi_comm is cut at 16 bytes; the executable's own name is not.
+        let name = path.map { ($0 as NSString).lastPathComponent } ?? cString(info.pbsi_comm)
+
+        return ProcessRow(pid: pid,
+                          parentPID: pid_t(bitPattern: info.pbsi_ppid),
+                          name: name,
+                          executablePath: path,
+                          userName: userName(for: info.pbsi_uid),
+                          networkReceiveBytesPerSecond: rate?.receiveBytesPerSecond ?? 0,
+                          networkSendBytesPerSecond: rate?.sendBytesPerSecond ?? 0,
+                          isAppleSignedSystem: path.map(Self.isSystemPath) ?? false)
+    }
+
     /// Second pass, run only for the rows that will actually be displayed: names,
     /// paths and rusage cost roughly as much again as ranking every process did.
-    private func buildRow(_ candidate: Candidate, elapsed: TimeInterval) -> ProcessRow? {
+    private func buildRow(_ candidate: Candidate, elapsed: TimeInterval,
+                          networkRates: [pid_t: ProcessNetworkMeter.Rate]?) -> ProcessRow? {
         var all = proc_taskallinfo()
         let size = Int32(MemoryLayout<proc_taskallinfo>.size)
         let read = withUnsafeMutablePointer(to: &all) {
@@ -306,6 +393,14 @@ public final class ProcessCollector: MetricSource {
                           diskReadBytesPerSecond: readRate,
                           diskWriteBytesPerSecond: writeRate,
                           powerWatts: watts,
+                          // A process absent from a successful read has no open socket
+                          // that moved a byte, which is a measured zero.
+                          networkReceiveBytesPerSecond: networkRates.map {
+                              $0[candidate.pid]?.receiveBytesPerSecond ?? 0
+                          },
+                          networkSendBytesPerSecond: networkRates.map {
+                              $0[candidate.pid]?.sendBytesPerSecond ?? 0
+                          },
                           isAppleSignedSystem: path.map(Self.isSystemPath) ?? false)
     }
 

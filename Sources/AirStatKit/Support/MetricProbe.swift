@@ -283,6 +283,24 @@ public enum MetricProbe {
                                        process.threadCount,
                                        process.name))
         }
+        // Ranked separately because the CPU-ordered list above rarely includes the
+        // processes moving data, and this is the list to diff against `nettop -P`.
+        let networkRanked = s.processes
+            .filter { ($0.networkBytesPerSecond ?? 0) > 0 }
+            .sorted { ($0.networkBytesPerSecond ?? 0) > ($1.networkBytesPerSecond ?? 0) }
+        if s.processes.allSatisfy({ $0.networkBytesPerSecond == nil }) {
+            lines.append("  network: not read (needs --repeat 2 or more, without --menubar)")
+        } else {
+            lines.append("  PID     NET IN       NET OUT      NAME")
+            for process in networkRanked.prefix(8) {
+                let received = fmt.diskRate(process.networkReceiveBytesPerSecond ?? 0)
+                let sent = fmt.diskRate(process.networkSendBytesPerSecond ?? 0)
+                lines.append("  " + String(format: "%-7d ", process.pid)
+                             + received.padding(toLength: 12, withPad: " ", startingAt: 0) + " "
+                             + sent.padding(toLength: 12, withPad: " ", startingAt: 0) + " "
+                             + process.name)
+            }
+        }
         return lines
     }
 }

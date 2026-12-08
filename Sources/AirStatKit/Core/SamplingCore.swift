@@ -219,6 +219,9 @@ public final class SamplingCore: @unchecked Sendable {
         queue.async { [self] in
             guard newActivity != activity else { return }
             let wasSuspended = !activity.isSampling
+            if activity >= .panel, newActivity < .panel {
+                processSlot.source.releaseNetworkMeter()
+            }
             activity = newActivity
             rescheduleTimerLocked()
             // Coming back from suspension, sample immediately so the user never
