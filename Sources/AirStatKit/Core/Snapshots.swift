@@ -613,13 +613,19 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
     /// Average power over the last interval, from the kernel's per-process energy
     /// counter. Watts rather than Activity Monitor's unitless Energy Impact.
     public var powerWatts: Double?
+    /// Bytes per second over physical interfaces, from the kernel's per-socket
+    /// counters. Nil when they were not read: they are only read while the panel is
+    /// open, and the first read after it opens has nothing to difference against.
+    public var networkReceiveBytesPerSecond: Double?
+    public var networkSendBytesPerSecond: Double?
     public var isAppleSignedSystem: Bool
 
     public init(pid: Int32, parentPID: Int32 = 0, name: String, executablePath: String? = nil,
                 bundleIdentifier: String? = nil, cpuPercent: Double = 0, memoryBytes: UInt64 = 0,
                 threadCount: Int = 0, userName: String? = nil, startTime: Date? = nil,
                 diskReadBytesPerSecond: Double? = nil, diskWriteBytesPerSecond: Double? = nil,
-                powerWatts: Double? = nil, isAppleSignedSystem: Bool = false) {
+                powerWatts: Double? = nil, networkReceiveBytesPerSecond: Double? = nil,
+                networkSendBytesPerSecond: Double? = nil, isAppleSignedSystem: Bool = false) {
         self.pid = pid
         self.parentPID = parentPID
         self.name = name
@@ -633,7 +639,18 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
         self.diskReadBytesPerSecond = diskReadBytesPerSecond
         self.diskWriteBytesPerSecond = diskWriteBytesPerSecond
         self.powerWatts = powerWatts
+        self.networkReceiveBytesPerSecond = networkReceiveBytesPerSecond
+        self.networkSendBytesPerSecond = networkSendBytesPerSecond
         self.isAppleSignedSystem = isAppleSignedSystem
+    }
+}
+
+extension ProcessRow {
+    /// Nil when neither direction was read, so an unread process sorts and filters as
+    /// idle without being shown as a measured zero.
+    public var networkBytesPerSecond: Double? {
+        guard networkReceiveBytesPerSecond != nil || networkSendBytesPerSecond != nil else { return nil }
+        return (networkReceiveBytesPerSecond ?? 0) + (networkSendBytesPerSecond ?? 0)
     }
 }
 
