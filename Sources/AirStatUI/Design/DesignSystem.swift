@@ -453,11 +453,11 @@ public func glassWindowBackdrop(around content: NSView, cornerRadius: CGFloat) -
     // Keep the SDK-specific type out of builds made before the Glass API was declared.
 #if compiler(>=6.2)
     if #available(macOS 26.0, *) {
-        let glass = WindowGlassView()
+        let glass = NSGlassEffectView()
         glass.style = .regular
         glass.cornerRadius = cornerRadius
         glass.contentView = content
-        return glass
+        return WindowGlassView(glass: glass, cornerRadius: cornerRadius)
     }
 #endif
     // `.hudWindow` rather than `.menu`: neither surface is a menu, and the menu
@@ -476,14 +476,35 @@ public func glassWindowBackdrop(around content: NSView, cornerRadius: CGFloat) -
     return effect
 }
 
-/// `NSGlassEffectView` lays its content view out to fill it but reports a fixed 10 by
-/// 10 fitting size whatever the content needs, pinned or not. The panel takes its
-/// window's size from that figure, so it opened as a 10 point square. This reports the
-/// content's size instead.
+/// Clips the glass to its own rounded shape and reports its content's fitting size.
+///
+/// `NSGlassEffectView` rounds what it draws but leaves near-transparent pixels in its
+/// square corners. The window shadow is traced from them, so in Dark Mode the panel
+/// carried a black, square-cornered rim around its rounded glass.
+///
+/// It also reports a fixed 10 by 10 fitting size whatever its content needs. The panel
+/// takes its window's size from that figure, so it opened as a 10 point square.
 #if compiler(>=6.2)
 @available(macOS 26.0, *)
-private final class WindowGlassView: NSGlassEffectView {
-    override var fittingSize: NSSize { contentView?.fittingSize ?? super.fittingSize }
+private final class WindowGlassView: NSView {
+    private let glass: NSGlassEffectView
+
+    init(glass: NSGlassEffectView, cornerRadius: CGFloat) {
+        self.glass = glass
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = cornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        glass.frame = bounds
+        glass.autoresizingMask = [.width, .height]
+        addSubview(glass)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not supported") }
+
+    override var fittingSize: NSSize { glass.contentView?.fittingSize ?? super.fittingSize }
 }
 #endif
 
