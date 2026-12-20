@@ -23,7 +23,7 @@ struct DesktopWidgetPane: View {
             }
 
             Section {
-                Text("To put AirStats on the desktop with Apple’s widgets, right-click the desktop, choose Edit Widgets, and add AirStats. The widget reads the latest sample from the running app.")
+                Text("To put AirStats on the desktop with Apple’s widgets, right-click the desktop, choose Edit Widgets, and add AirStats or AirStats History. The metrics widget uses the original horizontal bars. The history widget draws the last 60 minutes. Both read the latest sample from the running app.")
                     .foregroundStyle(Design.Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } header: {

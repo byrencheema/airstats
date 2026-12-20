@@ -20,7 +20,7 @@ targets:
       properties:
         CFBundleDisplayName: AirStats
         CFBundleShortVersionString: "1.7"
-        CFBundleVersion: "13"
+        CFBundleVersion: "14"
         LSMinimumSystemVersion: "14.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -53,4 +53,4 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_DEBUG_DYLIB: NO
         MARKETING_VERSION: "1.7"
-        CURRENT_PROJECT_VERSION: "13"
+        CURRENT_PROJECT_VERSION: "14"

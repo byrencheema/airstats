@@ -64,8 +64,9 @@ Without one the script signs ad hoc: the menu bar app still runs, and WidgetKit 
 the extension. macOS grants a status item only to a signed bundle with `LSUIElement` set.
 Run the script with no argument for a debug build.
 
-Add the widget from the desktop or Notification Center: Edit Widgets, then AirStats. It
-shows CPU, GPU, memory, temperature, fan speed, and a graph of the last 60 minutes.
+Add widgets from the desktop or Notification Center: Edit Widgets, then AirStats.
+AirStats is the metrics widget, with the original horizontal bars for CPU, GPU, memory,
+thermals and fans. AirStats History draws the last 60 minutes.
 
 An ad-hoc signature is enough to run the menu bar app you built yourself, and not enough
 for WidgetKit or for a copy that arrived over the internet. `Scripts/release.sh` is what
