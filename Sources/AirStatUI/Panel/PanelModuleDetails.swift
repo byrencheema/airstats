@@ -71,10 +71,7 @@ extension PanelModuleView {
         section(engine.cpu) { cpu in
             VStack(alignment: .leading, spacing: Design.Space.xs) {
                 coreClusters(cpu)
-                PanelDetailGrid(entries: [
-                    PanelDetailEntry("Load", loadAverage(cpu.loadAverage)),
-                    PanelDetailEntry("Threads", formatter.count(cpu.threadCount)),
-                ])
+                PanelDetailGrid(entries: cpuEntries(cpu))
                 history()
             }
         }
@@ -106,6 +103,24 @@ extension PanelModuleView {
         return zip(cpu.perCore, cpu.coreKinds).compactMap { $0.1 == kind ? $0.0 : nil }
     }
 
+    private func cpuEntries(_ cpu: CPUSnapshot) -> [PanelDetailEntry] {
+        var entries = [
+            PanelDetailEntry("User", formatter.percent(cpu.total.user)),
+            PanelDetailEntry("System", formatter.percent(cpu.total.system)),
+            PanelDetailEntry("Idle", formatter.percent(cpu.total.idle)),
+            PanelDetailEntry("Load", loadAverage(cpu.loadAverage)),
+            PanelDetailEntry("Processes", formatter.count(cpu.processCount)),
+            PanelDetailEntry("Threads", formatter.count(cpu.threadCount)),
+        ]
+        if let performance = cpu.performanceBusy {
+            entries.append(PanelDetailEntry("P-cores", formatter.percent(performance)))
+        }
+        if let efficiency = cpu.efficiencyBusy {
+            entries.append(PanelDetailEntry("E-cores", formatter.percent(efficiency)))
+        }
+        return entries
+    }
+
     /// One decimal, not two: three two-decimal figures do not fit a half-width
     /// column, and the second decimal of a load average carries nothing.
     private func loadAverage(_ load: LoadAverage) -> String {
@@ -128,14 +143,28 @@ extension PanelModuleView {
                             value: "\(memory.memoryPressure.label) · \(formatter.percent(memory.pressureFraction))",
                             fraction: memory.pressureFraction,
                             tint: PanelModuleView.barTint)
-                PanelDetailGrid(entries: [
-                    PanelDetailEntry("Swap", formatter.memory(memory.swapUsedBytes)),
-                    PanelDetailEntry("Total", formatter.memory(memory.totalBytes)),
-                ])
+                PanelDetailGrid(entries: memoryEntries(memory))
                 memoryProcesses
                 history()
             }
         }
+    }
+
+    private func memoryEntries(_ memory: MemorySnapshot) -> [PanelDetailEntry] {
+        [
+            PanelDetailEntry("App", formatter.memory(memory.appBytes)),
+            PanelDetailEntry("Wired", formatter.memory(memory.wiredBytes)),
+            PanelDetailEntry("Compressed", formatter.memory(memory.compressedBytes)),
+            PanelDetailEntry("Cached", formatter.memory(memory.cachedBytes)),
+            PanelDetailEntry("Free", formatter.memory(memory.freeBytes)),
+            PanelDetailEntry("Total", formatter.memory(memory.totalBytes)),
+            PanelDetailEntry("Swap", formatter.memory(memory.swapUsedBytes)
+                             + " / " + formatter.memory(memory.swapTotalBytes)),
+            PanelDetailEntry("Page in", formatter.fixed(memory.pageInsPerSecond, decimals: 0) + "/s"),
+            PanelDetailEntry("Page out", formatter.fixed(memory.pageOutsPerSecond, decimals: 0) + "/s"),
+            PanelDetailEntry("Swap in", formatter.fixed(memory.swapInsPerSecond, decimals: 0) + "/s"),
+            PanelDetailEntry("Swap out", formatter.fixed(memory.swapOutsPerSecond, decimals: 0) + "/s"),
+        ]
     }
 
     /// The biggest memory users, ranked here rather than in the Top Processes module
@@ -217,6 +246,9 @@ extension PanelModuleView {
         if let tiler = device.tilerUtilization {
             entries.append(PanelDetailEntry("Tiler", formatter.percent(tiler)))
         }
+        if let cores = device.coreCount {
+            entries.append(PanelDetailEntry("Cores", formatter.count(cores)))
+        }
         return entries
     }
 
@@ -247,11 +279,17 @@ extension PanelModuleView {
     private func networkEntries(_ network: NetworkSnapshot) -> [PanelDetailEntry] {
         var entries = [
             PanelDetailEntry("Upload", formatter.networkRate(network.uploadBytesPerSecond)),
+            PanelDetailEntry("Download", formatter.networkRate(network.downloadBytesPerSecond)),
+            PanelDetailEntry("Sent", formatter.storage(network.totalUploadBytes)),
+            PanelDetailEntry("Received", formatter.storage(network.totalDownloadBytes)),
         ]
         if let ip = network.localIPv4 {
             entries.append(PanelDetailEntry("Local IP", ip))
         } else if let name = network.primaryInterfaceName {
             entries.append(PanelDetailEntry("Interface", name))
+        }
+        if network.isVPNActive {
+            entries.append(PanelDetailEntry("VPN", "On"))
         }
         return entries
     }
@@ -293,6 +331,10 @@ extension PanelModuleView {
                 PanelDetailGrid(entries: [
                     PanelDetailEntry("Read", formatter.diskRate(disk.readBytesPerSecond)),
                     PanelDetailEntry("Write", formatter.diskRate(disk.writeBytesPerSecond)),
+                    PanelDetailEntry("Read ops", formatter.fixed(disk.readOpsPerSecond, decimals: 0) + "/s"),
+                    PanelDetailEntry("Write ops", formatter.fixed(disk.writeOpsPerSecond, decimals: 0) + "/s"),
+                    PanelDetailEntry("Read total", formatter.storage(disk.totalReadBytes)),
+                    PanelDetailEntry("Write total", formatter.storage(disk.totalWriteBytes)),
                 ])
                 history()
             }
@@ -432,6 +474,24 @@ extension PanelModuleView {
         if power.isLowPowerMode {
             entries.append(PanelDetailEntry("Low Power", "On"))
         }
+        if let watts = power.batteryWatts {
+            entries.append(PanelDetailEntry("Draw", formatter.watts(watts)))
+        }
+        if let watts = power.systemWatts {
+            entries.append(PanelDetailEntry("System", formatter.watts(watts)))
+        }
+        if let temperature = power.temperatureCelsius {
+            entries.append(PanelDetailEntry("Temp", formatter.temperature(temperature)))
+        }
+        if let voltage = power.voltage {
+            entries.append(PanelDetailEntry("Voltage", formatter.fixed(voltage, decimals: 2) + " V"))
+        }
+        if let current = power.currentCapacitymAh, let max = power.maxCapacitymAh {
+            entries.append(PanelDetailEntry("Capacity", "\(formatter.count(current))/\(formatter.count(max))"))
+        }
+        if power.isOptimizedChargingPaused {
+            entries.append(PanelDetailEntry("Charge hold", "80%"))
+        }
         return entries
     }
 
@@ -459,6 +519,9 @@ extension PanelModuleView {
         // reads as a broken sensor. "0 RPM" cannot be misread.
         for fan in thermal.fans {
             entries.append(PanelDetailEntry(fan.name, formatter.rpm(fan.currentRPM)))
+        }
+        for sensor in thermal.sensors where sensor.category != .cpu && sensor.category != .gpu {
+            entries.append(PanelDetailEntry(sensor.name, formatter.temperature(sensor.celsius)))
         }
         return entries
     }
@@ -579,7 +642,13 @@ extension PanelModuleView {
                 PanelDetailGrid(entries: [
                     PanelDetailEntry("Chip", system.chipName),
                     PanelDetailEntry(system.osName, system.osVersion),
-                ])
+                    PanelDetailEntry("Cores", system.performanceCores > 0
+                                     ? "\(system.performanceCores)P + \(system.efficiencyCores)E"
+                                     : formatter.count(system.logicalCores)),
+                    PanelDetailEntry("Memory", formatter.memory(system.totalMemoryBytes)),
+                    PanelDetailEntry("Host", system.computerName.isEmpty ? system.hostName : system.computerName),
+                    PanelDetailEntry("Build", system.osBuild),
+                ] + (system.gpuCoreCount.map { [PanelDetailEntry("GPU cores", formatter.count($0))] } ?? []))
             }
         }
     }

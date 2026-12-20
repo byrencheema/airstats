@@ -238,11 +238,16 @@ extension PanelSummary {
                                 caption: power.isCharging ? "charging" : nil)
         case .thermal:
             guard let thermal = engine.thermal.value else { return PanelSummary() }
+            let fanCaption = thermal.fans.max(by: { $0.currentRPM < $1.currentRPM })
+                .map { formatter.rpm($0.currentRPM) }
             guard let celsius = thermal.cpuCelsius else {
+                if let fanCaption {
+                    return PanelSummary(value: fanCaption, caption: thermal.pressure.label)
+                }
                 return PanelSummary(value: thermal.pressure.label,
                                     emphasis: .state)
             }
-            return PanelSummary(value: formatter.temperature(celsius))
+            return PanelSummary(value: formatter.temperature(celsius), caption: fanCaption)
         case .processes:
             guard let processes = engine.processes.value else { return PanelSummary() }
             return PanelSummary(value: formatter.count(processes.totalProcessCount),

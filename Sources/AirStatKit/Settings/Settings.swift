@@ -286,7 +286,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         self.isVisible = isVisible
     }
 
-    /// CPU, its temperature, GPU, and the battery.
+    /// CPU, its temperature, GPU, fan speed, and the battery.
     ///
     /// Network throughput stays out: it is by far the widest element — two values plus
     /// units — and a menu bar item wider than everything Apple ships gets silently
@@ -310,6 +310,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         MenuBarItemConfig(metric: .cpuUsage, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .cpuTemperature, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .gpuUsage, style: .text, showsCaption: true),
+        MenuBarItemConfig(metric: .fanSpeed, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .battery, style: .battery, showsCaption: false),
     ]
 
@@ -345,7 +346,7 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
         case .network: return "Network"
         case .disk: return "Disk"
         case .battery: return "Battery"
-        case .thermal: return "Temperature"
+        case .thermal: return "Thermals"
         case .processes: return "Top Processes"
         case .system: return "System"
         }

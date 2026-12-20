@@ -358,9 +358,15 @@ private struct DesktopWidgetModuleView: View {
         engine.thermal.map { thermal in
             var readout = DesktopWidgetReadout(module: module,
                                          value: formatter.temperature(thermal.cpuCelsius))
-            readout.details = [DesktopWidgetDetail("pressure", "Pressure", thermal.pressure.label)]
-            if let fan = thermal.fans.first {
-                readout.details.append(DesktopWidgetDetail("fan", fan.name, formatter.rpm(fan.currentRPM)))
+            // Compact keeps one supporting row. Fan speed is the reading that used
+            // to vanish behind Pressure on a compact widget, so it leads when fans
+            // exist; Pressure stays for the expanded layout.
+            readout.details = thermal.fans.map {
+                DesktopWidgetDetail("fan-\($0.id)", $0.name, formatter.rpm($0.currentRPM))
+            }
+            readout.details.append(DesktopWidgetDetail("pressure", "Pressure", thermal.pressure.label))
+            if let gpu = thermal.gpuCelsius {
+                readout.details.append(DesktopWidgetDetail("gpu", "GPU", formatter.temperature(gpu)))
             }
             return readout
         }

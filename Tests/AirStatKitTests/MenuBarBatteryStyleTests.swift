@@ -52,13 +52,13 @@ struct BatteryStyleAvailabilityTests {
     }
 }
 
-@Suite("The shipped menu bar is CPU, temperature, GPU and the battery")
+@Suite("The shipped menu bar is CPU, temperature, GPU, fan speed and the battery")
 struct MenuBarDefaultItemsTests {
 
-    @Test("four readouts, in order")
+    @Test("five readouts, in order")
     func defaultsAreInOrder() {
         #expect(MenuBarSettings.defaultItems.map(\.metric)
-                == [.cpuUsage, .cpuTemperature, .gpuUsage, .battery])
+                == [.cpuUsage, .cpuTemperature, .gpuUsage, .fanSpeed, .battery])
     }
 
     @Test("the battery ships as the indicator, the rest as captioned numbers")
