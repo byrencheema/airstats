@@ -1067,6 +1067,14 @@ public struct Settings: Sendable, Codable, Equatable {
         }
         // System info is cheap, static, and needed for the about/uptime readouts.
         sources.insert(.system)
+        // The WidgetKit snapshot is written on every ingest and always includes
+        // CPU, GPU, RAM, fans, temperatures and battery. Those collectors have to
+        // stay live even when the menu bar is showing only CPU.
+        sources.insert(.cpu)
+        sources.insert(.gpu)
+        sources.insert(.memory)
+        sources.insert(.thermal)
+        sources.insert(.power)
         return sources
     }
 

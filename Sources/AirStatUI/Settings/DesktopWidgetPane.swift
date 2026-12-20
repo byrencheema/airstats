@@ -22,6 +22,14 @@ struct DesktopWidgetPane: View {
                 Toggle("Show the desktop widget", isOn: settings.binding(\.desktopWidget.isEnabled))
             }
 
+            Section {
+                Text("To put AirStats on the desktop with Apple’s widgets, right-click the desktop, choose Edit Widgets, and add AirStats. The widget reads the latest sample from the running app.")
+                    .foregroundStyle(Design.Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } header: {
+                Text("macOS Widgets")
+            }
+
             // The preview and the list that fills it, side by side. Stacked, the
             // thumbnail was a band across the pane and the modules were somewhere
             // below it; beside them, reordering one is watching the other.

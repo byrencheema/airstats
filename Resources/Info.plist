@@ -21,13 +21,15 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.7</string>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>13</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSRequiresNativeExecution</key>
 	<true/>
 	<key>LSUIElement</key>
 	<true/>
+	<key>AirStatsAppGroup</key>
+	<string>group.com.airstat.AirStats</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

@@ -198,10 +198,126 @@ if patched != strings:
         plistlib.dump(patched, handle, fmt=plistlib.FMT_BINARY)
 PY
 
-# Ad-hoc signature. Without any signature macOS refuses some window-server
-# privileges a status item needs.
-codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1 || {
-  echo "warning: codesign failed; the app may still run" >&2
+# Official WidgetKit desktop widgets are an app extension. SwiftPM cannot emit
+# one, so Xcode builds the .appex from Widget/project.yml and it is copied into
+# Contents/PlugIns. The host writes a snapshot the sandboxed widget can read.
+if ! command -v xcodegen >/dev/null 2>&1; then
+  echo "error: xcodegen is required to build the WidgetKit extension" >&2
+  exit 1
+fi
+WIDGET_DERIVED="$ROOT/.build/widget-derived"
+XCODE_CONFIG="Debug"
+if [ "$CONFIG" = release ]; then XCODE_CONFIG="Release"; fi
+xcodegen generate --spec "$ROOT/Widget/project.yml" --project "$ROOT/Widget" >/dev/null
+xcodebuild -project "$ROOT/Widget/AirStatsWidget.xcodeproj" \
+  -scheme AirStatsWidget \
+  -configuration "$XCODE_CONFIG" \
+  -derivedDataPath "$WIDGET_DERIVED" \
+  -destination "generic/platform=macOS" \
+  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  build >/dev/null
+WIDGET_APPEX="$WIDGET_DERIVED/Build/Products/$XCODE_CONFIG/AirStatsWidget.appex"
+if [ ! -d "$WIDGET_APPEX" ]; then
+  echo "error: WidgetKit extension was not produced at $WIDGET_APPEX" >&2
+  exit 1
+fi
+mkdir -p "$APP/Contents/PlugIns"
+ditto "$WIDGET_APPEX" "$APP/Contents/PlugIns/AirStatsWidget.appex"
+
+# WidgetKit only loads an extension whose signature carries an Apple Team ID.
+# Ad-hoc is enough for the menu bar app and is what a contributor without a
+# certificate can produce; chronod then ignores the widget. Prefer a real
+# identity when the keychain has one.
+SIGN_IDENTITY="${SIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning \
+    | awk -F'"' '/Developer ID Application|Apple Development|Apple Distribution/ { print $2; exit }')"
+fi
+if [ -z "$SIGN_IDENTITY" ]; then
+  SIGN_IDENTITY="-"
+  echo "warning: no Apple-issued codesigning identity in the keychain." >&2
+  echo "  The menu bar app will run, and macOS will refuse to load the desktop widget." >&2
+  echo "  Sign in to Xcode with an Apple ID, create an Apple Development certificate," >&2
+  echo "  then rebuild. A Developer ID Application certificate also works." >&2
+fi
+
+TEAM_ID=""
+APP_GROUP="group.com.airstat.AirStats"
+if [ "$SIGN_IDENTITY" != "-" ]; then
+  # Apple Development identities put the certificate ID in the CN suffix and the
+  # Team ID in OU. Reading the CN would entitle the wrong App Group.
+  TEAM_ID="$(security find-certificate -c "$SIGN_IDENTITY" -p 2>/dev/null \
+    | openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null \
+    | sed -n 's/.*OU=\([A-Z0-9][A-Z0-9]*\).*/\1/p')"
+  if [ -z "$TEAM_ID" ]; then
+    TEAM_ID="$(printf '%s' "$SIGN_IDENTITY" | sed -n 's/.*(\([A-Z0-9][A-Z0-9]*\))$/\1/p')"
+  fi
+  if [ -z "$TEAM_ID" ]; then
+    echo "error: could not read a Team ID from signing identity '$SIGN_IDENTITY'" >&2
+    exit 1
+  fi
+  # Team-prefixed groups need no provisioning profile on macOS.
+  APP_GROUP="${TEAM_ID}.com.airstat.AirStats"
+fi
+
+HOST_ENTITLEMENTS="$MERGE_TMP/AirStats.entitlements"
+WIDGET_ENTITLEMENTS="$MERGE_TMP/AirStatsWidget.entitlements"
+python3 - "$HOST_ENTITLEMENTS" "$WIDGET_ENTITLEMENTS" "$APP_GROUP" <<'PY'
+import plistlib, sys
+host_path, widget_path, group = sys.argv[1:]
+host = {"com.apple.security.application-groups": [group]}
+widget = {
+    "com.apple.security.app-sandbox": True,
+    "com.apple.security.application-groups": [group],
+    "com.apple.security.temporary-exception.files.absolute-path.read-only": [
+        "/Users/Shared/AirStats/"
+    ],
 }
+for path, payload in ((host_path, host), (widget_path, widget)):
+    with open(path, "wb") as handle:
+        plistlib.dump(payload, handle)
+PY
+
+/usr/libexec/PlistBuddy -c "Delete :AirStatsAppGroup" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Add :AirStatsAppGroup string $APP_GROUP" "$APP/Contents/Info.plist"
+WIDGET_INFO="$APP/Contents/PlugIns/AirStatsWidget.appex/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Delete :AirStatsAppGroup" "$WIDGET_INFO" >/dev/null 2>&1 || true
+/usr/libexec/PlistBuddy -c "Add :AirStatsAppGroup string $APP_GROUP" "$WIDGET_INFO"
+
+# Nested code is signed before the container so the host seal covers a finished
+# Sparkle framework and widget.
+FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none --preserve-metadata=entitlements \
+  "$FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$FRAMEWORK/Versions/B/Autoupdate"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$FRAMEWORK/Versions/B/Updater.app"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$FRAMEWORK"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none \
+  --entitlements "$WIDGET_ENTITLEMENTS" \
+  "$APP/Contents/PlugIns/AirStatsWidget.appex"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none \
+  --entitlements "$HOST_ENTITLEMENTS" \
+  "$APP"
+codesign --verify --deep --strict "$APP"
+
+# PlugInKit elects one copy of a widget identifier. An older AirStats.app left in
+# ~/Applications can win that election and keep chronod from launching this build.
+if command -v pluginkit >/dev/null 2>&1; then
+  pluginkit -mAvvvD -i com.airstat.AirStats.widget 2>/dev/null \
+    | awk '/Path = / { print $3 }' \
+    | while read -r plugin_path; do
+        case "$plugin_path" in
+          "$APP/Contents/PlugIns/AirStatsWidget.appex") ;;
+          "") ;;
+          *)
+            echo "warning: another AirStats widget is registered at $plugin_path" >&2
+            echo "  WidgetKit may load that copy instead of $APP." >&2
+            ;;
+        esac
+      done
+fi
 
 echo "$APP"

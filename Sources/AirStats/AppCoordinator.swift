@@ -42,6 +42,9 @@ final class AppCoordinator {
         self.thresholdMonitor = ThresholdMonitor(engine: engine, settings: store, authority: authority)
         self.updateAnnouncer = UpdateAnnouncer(updates: updater, authority: authority)
         self.hotKeys = GlobalHotKeyCenter(settings: store)
+        engine.onWidgetSnapshot = {
+            WidgetCenterReloader.reload()
+        }
     }
 
     // MARK: Lifecycle

@@ -40,6 +40,10 @@ public final class MetricsEngine {
 
     private let settingsStore: SettingsStore
     private let dayHistoryFile: MinuteHistoryFile
+    /// Called after a live snapshot is written for the WidgetKit extension.
+    public var onWidgetSnapshot: (() -> Void)?
+    private var lastWidgetWrite: Date?
+    private let widgetWriteQueue = DispatchQueue(label: "com.airstat.AirStats.widget-snapshot")
     /// The newest minute the day was last written at, so the hourly save is a
     /// subtraction per sample and not a timer.
     private var dayHistorySavedMinute: Int?
@@ -342,10 +346,33 @@ public final class MetricsEngine {
         snapshot = new
         lastUpdate = new.capturedAt
         record(new)
+        persistWidgetSnapshot(new)
         guard ingestCount < 2 else { return }
         ingestCount += 1
         // The pause that was waiting for rates to exist can take effect now.
         updateActivity()
+    }
+
+    /// Keep the WidgetKit extension fed. Encoding and writing stay off the
+    /// main actor: `ingest` is on the 60 µs per-sample budget, and an atomic
+    /// JSON write measured hundreds of microseconds. Asking WidgetKit to redraw
+    /// every sample is also wasted, so the host is notified at most once every
+    /// fifteen seconds.
+    private func persistWidgetSnapshot(_ snapshot: SystemSnapshot) {
+        let directory = settingsStore.settingsFileURL.deletingLastPathComponent()
+        var payload = WidgetSnapshot.from(snapshot)
+        payload.history = WidgetSnapshot.history(from: dayHistory)
+        widgetWriteQueue.async {
+            do {
+                try WidgetSnapshotStore.write(payload, settingsDirectory: directory)
+            } catch {
+                FileHandle.standardError.write(Data("AirStats widget snapshot write failed: \(error)\n".utf8))
+            }
+        }
+        if lastWidgetWrite == nil || snapshot.capturedAt.timeIntervalSince(lastWidgetWrite!) >= 15 {
+            lastWidgetWrite = snapshot.capturedAt
+            onWidgetSnapshot?()
+        }
     }
 
     /// Fold a snapshot into history. Only series whose metric is actually available
