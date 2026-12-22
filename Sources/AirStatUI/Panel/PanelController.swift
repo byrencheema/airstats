@@ -126,6 +126,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
                 // here would hide a window the user just asked for.
                 guard let self, self.presentation == generation else { return }
                 window.orderOut(nil)
+                self.layout?.hiddenHeight = window.frame.height
                 self.layout?.isPresented = false
             }
         }
@@ -240,8 +241,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
         let destination = targetFrame(for: fitting, anchoredTo: lastAnchor, on: lastScreen)
 
         let duration = disclosureDuration
-        // Reduce Motion: nothing to animate, so the ordering is the whole job. The
-        // hierarchy is already staged at its final shape, so the window is taken to the
+        // Reduce Motion, or a release before macOS 26: nothing to animate, so the
+        // ordering is the whole job. The hierarchy is already staged at its final shape, so the window is taken to the
         // frame that fits it before anything is drawn, and the setting is written
         // behind that. Nothing is ever laid out taller than the window holding it, and
         // implicit AppKit animations are off for the exchange, so neither the scroller
@@ -319,8 +320,11 @@ public final class PanelController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Before macOS 26 the window and the rows can come apart mid-animation, leaving a
+    /// blank band or cropped rows, so those releases resize in one step.
     private var disclosureDuration: TimeInterval {
-        Design.Motion.respectingAccessibility(Design.Motion.disclosure) == nil
+        guard #available(macOS 26.0, *) else { return 0 }
+        return Design.Motion.respectingAccessibility(Design.Motion.disclosure) == nil
             ? 0 : Design.Motion.disclosureDuration
     }
 

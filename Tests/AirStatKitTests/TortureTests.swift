@@ -181,6 +181,30 @@ struct WindowTortureTests {
         controller.hide()
     }
 
+    @Test("a hidden panel keeps the height it will reopen at")
+    func hiddenPanelKeepsItsHeight() async throws {
+        let s = store()
+        let engine = MetricsEngine(settingsStore: s)
+        engine.loadFixture(snapshot: SnapshotFixtures.nominal,
+                           history: MetricHistory(capacity: 60, sampleInterval: 1))
+        let controller = PanelController(engine: engine, settings: s)
+        let earlier = NSApplication.shared.windows
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        let window = try #require(NSApp.windows.first { $0 is PanelWindow && !earlier.contains($0) })
+        let shown = window.frame
+
+        controller.hide()
+        for _ in 0..<100 where window.isVisible {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!window.isVisible)
+        #expect(window.contentView?.fittingSize.height == shown.height)
+
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        #expect(window.frame == shown)
+        controller.hide()
+    }
+
     /// Anchors off the bottom, off the side, and on no screen at all. The placement
     /// clamps rather than producing a window nobody can reach.
     ///

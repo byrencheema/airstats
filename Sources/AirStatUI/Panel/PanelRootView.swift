@@ -18,6 +18,10 @@ final class PanelLayoutState {
     /// on every tick, which measured as doubling the app's CPU for the two minutes the
     /// window was kept. Hidden, the panel draws nothing and observes nothing.
     var isPresented = true
+    /// The height the hidden panel holds open. Reopening measures the window before
+    /// SwiftUI is certain to have put the modules back, so a hidden panel that claimed
+    /// to be a point tall could reopen as a line.
+    var hiddenHeight: CGFloat = 1
     @ObservationIgnored var toggleModule: ((PanelModule) -> Void)?
 }
 
@@ -51,8 +55,8 @@ public struct PanelRootView: View {
     }
 
     public var body: some View {
-        if layout?.isPresented == false {
-            Color.clear.frame(width: PanelSettings.width, height: 1)
+        if let layout, !layout.isPresented {
+            Color.clear.frame(width: PanelSettings.width, height: layout.hiddenHeight)
         } else {
             content
         }

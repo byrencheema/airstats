@@ -532,6 +532,8 @@ public final class GlassBackdropView: NSVisualEffectView {
         layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = cornerRadius > 0
+        // The layer rounds what is drawn, but the window's shadow follows the mask.
+        if cornerRadius > 0 { maskImage = Self.roundedMask(radius: cornerRadius) }
 
         // A layer's origin is bottom-left in an unflipped view, so the gradient runs
         // from 1 to 0 to be brightest at the top.
@@ -555,6 +557,18 @@ public final class GlassBackdropView: NSVisualEffectView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not supported") }
+
+    private static func roundedMask(radius: CGFloat) -> NSImage {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
+    }
 
     public override func layout() {
         super.layout()
