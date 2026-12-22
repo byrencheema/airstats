@@ -1,10 +1,12 @@
 #!/bin/bash
 # Signs, notarizes and packages AirStats as a .dmg users can download and open.
 #
-# Scripts/build.sh signs ad-hoc, which proves only that the bundle is intact. macOS
-# refuses an ad-hoc bundle that arrived over the internet outright ("AirStats is
-# damaged"), so distribution needs a real Developer ID signature, Apple's notarization
-# ticket, and that ticket stapled onto the file so it validates with no network.
+# Scripts/build.sh prefers an Apple-issued identity when the keychain has one, and
+# otherwise signs ad hoc so a contributor can still launch the menu bar app. An
+# ad-hoc bundle that arrived over the internet is refused outright ("AirStats is
+# damaged"), and WidgetKit ignores an ad-hoc extension, so distribution needs a
+# real Developer ID signature, Apple's notarization ticket, and that ticket
+# stapled onto the file so it validates with no network.
 #
 #   Scripts/release.sh          → .dmg in dist/
 #
@@ -120,8 +122,18 @@ codesign --force --options runtime --timestamp \
 
 # --options runtime is the hardened runtime, which notarization refuses to accept
 # without. --timestamp pins the signature to a trusted clock so it stays valid after
-# the certificate itself expires.
+# the certificate itself expires. The widget is signed before the host so the host
+# seal covers the finished extension.
+WIDGET="$APP/Contents/PlugIns/AirStatsWidget.appex"
+if [ ! -d "$WIDGET" ]; then
+  echo "error: WidgetKit extension is missing from $APP" >&2
+  exit 1
+fi
 codesign --force --options runtime --timestamp \
+  --entitlements "$ROOT/Resources/AirStatsWidget.entitlements" \
+  --sign "$IDENTITY" "$WIDGET"
+codesign --force --options runtime --timestamp \
+  --entitlements "$ROOT/Resources/AirStats.entitlements" \
   --sign "$IDENTITY" "$APP"
 
 codesign --verify --strict --deep "$APP"

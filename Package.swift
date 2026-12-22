@@ -29,7 +29,10 @@ let package = Package(
             name: "AirStatUI",
             dependencies: ["AirStatKit", .product(name: "Sparkle", package: "Sparkle")],
             resources: [.process("Resources")],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            linkerSettings: [
+                .linkedFramework("WidgetKit"),
+            ]
         ),
         .executableTarget(
             name: "AirStats",

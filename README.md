@@ -14,9 +14,9 @@ An ultra lightweight macOS system monitor.
 </div>
 
 AirStats is a system monitor for the Mac menu bar. It reads CPU, memory, GPU, network,
-disk, battery, temperature, process and host statistics from the kernel and shows them in
-three places: the menu bar itself, a panel that drops down when you click the status item,
-and a desktop widget you can leave on screen.
+disk, battery, temperature, fan speed, process and host statistics from the kernel and shows them in
+four places: the menu bar itself, a panel that drops down when you click the status item,
+a floating desktop overlay, and an official macOS widget you can add from Edit Widgets.
 
 It is built to be genuinely light. A menu bar monitor runs all day, every day, so AirStats
 holds a few megabytes and a fraction of a percent of one core rather than the tens of
@@ -57,14 +57,22 @@ open /Applications/AirStats.app
 ```
 
 `Scripts/build.sh` builds both architectures, wraps them in one universal `.app` bundle,
-copies `Sparkle.framework` into `Contents/Frameworks`, and signs it ad hoc. macOS grants a
-status item only to a signed bundle with `LSUIElement` set. Run the script with no
-argument for a debug build.
+copies `Sparkle.framework` into `Contents/Frameworks`, builds the WidgetKit extension into
+`Contents/PlugIns`, and signs the bundle. If the keychain has an Apple Development or
+Developer ID certificate, that identity is used so macOS will load the desktop widget.
+Without one the script signs ad hoc: the menu bar app still runs, and WidgetKit ignores
+the extension. macOS grants a status item only to a signed bundle with `LSUIElement` set.
+Run the script with no argument for a debug build.
 
-An ad-hoc signature is enough to run a build you made yourself, and not enough to travel:
-macOS refuses an ad-hoc bundle that arrived over the internet. `Scripts/release.sh` is what
+Add widgets from the desktop or Notification Center: Edit Widgets, then AirStats.
+AirStats is the metrics widget, with the original horizontal bars for CPU, GPU, memory,
+thermals and fans. AirStats History draws the last 60 minutes.
+
+An ad-hoc signature is enough to run the menu bar app you built yourself, and not enough
+for WidgetKit or for a copy that arrived over the internet. `Scripts/release.sh` is what
 produces the download above, signing with a Developer ID certificate and stapling Apple's
-notarization ticket to the `.dmg`.
+notarization ticket to the `.dmg`. That Developer ID signature is also what lets the
+official widget appear on someone else's Mac.
 
 ## Source layout
 
@@ -73,6 +81,8 @@ notarization ticket to the `.dmg`.
 | `Sources/AirStatKit` | Collectors, the sampling engine, settings, formatting. No UI. |
 | `Sources/AirStatUI` | Menu bar drawing, panel, desktop widget, settings window, charts, design system. |
 | `Sources/AirStats` | The executable, app delegate, and the probe and render commands. |
+| `Sources/AirStatsWidget` | The WidgetKit extension that draws the official macOS desktop widget. |
+| `Widget/project.yml` | Xcode project spec used to build that extension. |
 | `Tests/AirStatKitTests` | Contract tests for the collectors, plus settings and formatting. |
 | `Scripts/build.sh` | Builds the binary and assembles the `.app`. |
 | `Scripts/release.sh` | Signs, notarizes and packages the `.dmg` that ships. |

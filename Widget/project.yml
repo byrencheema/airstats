@@ -1,0 +1,56 @@
+name: AirStatsWidget
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+packages:
+  AirStats:
+    path: ..
+targets:
+  AirStatsWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: ../Sources/AirStatsWidget
+    dependencies:
+      - package: AirStats
+        product: AirStatKit
+    info:
+      path: ../Resources/AirStatsWidget-Info.plist
+      properties:
+        CFBundleDisplayName: AirStats
+        CFBundleShortVersionString: "1.7"
+        CFBundleVersion: "14"
+        LSMinimumSystemVersion: "14.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.widgetkit-extension
+        AirStatsAppGroup: group.com.airstat.AirStats
+    entitlements:
+      path: ../Resources/AirStatsWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - group.com.airstat.AirStats
+        com.apple.security.temporary-exception.files.absolute-path.read-only:
+          - /Users/Shared/AirStats/
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.airstat.AirStats.widget
+        PRODUCT_NAME: AirStatsWidget
+        PRODUCT_MODULE_NAME: AirStatsWidget
+        INFOPLIST_FILE: ../Resources/AirStatsWidget-Info.plist
+        CODE_SIGN_ENTITLEMENTS: ../Resources/AirStatsWidget.entitlements
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGNING_REQUIRED: NO
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_DEBUG_DYLIB: NO
+        MARKETING_VERSION: "1.7"
+        CURRENT_PROJECT_VERSION: "14"

@@ -1,6 +1,7 @@
 .build/
 .build-*/
 *.xcresult
+Widget/*.xcodeproj/
 
 # SwiftPM incremental-build artifacts. These land in the repo root rather than under
 # .build when a build is driven with an explicit output directory, so the wildcards

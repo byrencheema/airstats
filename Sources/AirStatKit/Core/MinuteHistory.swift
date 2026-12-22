@@ -146,6 +146,18 @@ public struct MinuteHistory: Sendable, Equatable {
     /// True when any series has a sample in any bucket.
     public var isEmpty: Bool { !counts.contains { $0 > 0 } }
 
+    /// Mean of `key` in `minute`, or nil when that minute was never sampled.
+    /// Used by the widget chart so a 60-minute window does not copy a whole day.
+    public func average(_ key: SeriesKey, minute: Int) -> Double? {
+        guard let newest = newestMinute, minute <= newest, minute > newest - capacity else {
+            return nil
+        }
+        let cell = index(of: key, slot: slot(of: minute))
+        let count = counts[cell]
+        guard count > 0 else { return nil }
+        return Double(sums[cell] / Float(count))
+    }
+
     private func slot(of minute: Int) -> Int {
         let wrapped = minute % capacity
         return wrapped < 0 ? wrapped + capacity : wrapped
