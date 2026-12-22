@@ -14,7 +14,7 @@ An ultra lightweight macOS system monitor.
 </div>
 
 AirStats is a system monitor for the Mac menu bar. It reads CPU, memory, GPU, network,
-disk, battery, temperature, process and host statistics from the kernel and shows them in
+disk, battery, temperature, fan speed, process and host statistics from the kernel and shows them in
 three places: the menu bar itself, a panel that drops down when you click the status item,
 and a desktop widget you can leave on screen.
 
