@@ -10,15 +10,18 @@ public struct MetricFormatter: Sendable {
 
     public var byteStyle: ByteUnitStyle
     public var networkUnit: NetworkRateUnit
+    public var shortensNetworkRates: Bool
     public var temperatureUnit: TemperatureUnit
     public var showsPercentSign: Bool
 
     public init(byteStyle: ByteUnitStyle = .decimal,
                 networkUnit: NetworkRateUnit = .bytes,
+                shortensNetworkRates: Bool = false,
                 temperatureUnit: TemperatureUnit = .celsius,
                 showsPercentSign: Bool = true) {
         self.byteStyle = byteStyle
         self.networkUnit = networkUnit
+        self.shortensNetworkRates = shortensNetworkRates
         self.temperatureUnit = temperatureUnit
         self.showsPercentSign = showsPercentSign
     }
@@ -26,6 +29,7 @@ public struct MetricFormatter: Sendable {
     public init(settings: GeneralSettings) {
         self.init(byteStyle: settings.byteUnitStyle,
                   networkUnit: settings.networkRateUnit,
+                  shortensNetworkRates: settings.shortensNetworkRates,
                   temperatureUnit: settings.temperatureUnit,
                   showsPercentSign: settings.showsPercentSign)
     }
@@ -158,6 +162,31 @@ public struct MetricFormatter: Sendable {
             return dataRate(bytesPerSecond * 8, units: ["bps", "Kbps", "Mbps", "Gbps"],
                             base: 1000, compact: compact)
         }
+    }
+
+    /// Network throughput as the menu bar writes it: `networkRate`, unless the user has
+    /// asked for the short form.
+    public func menuBarNetworkRate(_ bytesPerSecond: Double, compact: Bool = false) -> String {
+        shortensNetworkRates ? shortNetworkRate(bytesPerSecond)
+                             : networkRate(bytesPerSecond, compact: compact)
+    }
+
+    /// "111K", "1.2M": a one-letter unit and at most three digits. Never
+    /// smaller than K, so the readout does not swap units on an idle link.
+    private func shortNetworkRate(_ bytesPerSecond: Double) -> String {
+        guard bytesPerSecond.isFinite, bytesPerSecond >= 0 else { return Self.unavailable }
+        let base = networkUnit == .bits ? 1000 : byteStyle.base
+        let units = ["K", "M", "G"]
+        var magnitude = (networkUnit == .bits ? bytesPerSecond * 8 : bytesPerSecond) / base
+        var unitIndex = 0
+        // At the point it would round to four digits, not at the base: a binary 1010K
+        // would overrun the width reserved for it.
+        while magnitude >= 999.5 && unitIndex < units.count - 1 {
+            magnitude /= base
+            unitIndex += 1
+        }
+        if unitIndex == 0 && magnitude < 0.05 { return "0K" }
+        return fixed(magnitude, decimals: magnitude < 9.95 ? 1 : 0) + units[unitIndex]
     }
 
     /// Disk throughput is always in bytes — bits are a networking convention.
@@ -304,6 +333,7 @@ public struct MetricFormatter: Sendable {
         case .cpuFrequency:
             return "4.05 GHz"
         case .networkThroughput, .networkUpload, .networkDownload:
+            if shortensNetworkRates { return "999M" }
             return networkUnit == .bits ? "999 Mbps" : "999 MB/s"
         case .diskActivity:
             return "999 MB/s"

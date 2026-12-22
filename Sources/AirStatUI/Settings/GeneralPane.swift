@@ -50,6 +50,8 @@ struct GeneralPane: View {
                         Text(unit.label).tag(unit)
                     }
                 }
+                Toggle("Shorten network rates in the menu bar",
+                       isOn: settings.binding(\.general.shortensNetworkRates))
                 Picker("Storage sizes", selection: settings.binding(\.general.byteUnitStyle)) {
                     ForEach(ByteUnitStyle.allCases, id: \.self) { style in
                         Text(style.label).tag(style)

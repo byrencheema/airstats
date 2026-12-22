@@ -274,8 +274,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             // uses, and a direction is lit while it is moving or was within the hold.
             var networkStatus: MenuBarItemRender.NetworkStatus?
             if let net = snapshot.network.value {
-                valueText = formatter.networkRate(net.downloadBytesPerSecond, compact: true)
-                uploadText = formatter.networkRate(net.uploadBytesPerSecond, compact: true)
+                valueText = formatter.menuBarNetworkRate(net.downloadBytesPerSecond, compact: true)
+                uploadText = formatter.menuBarNetworkRate(net.uploadBytesPerSecond, compact: true)
                 unavailable = false
                 accessibilityValue = "Network down \(formatter.networkRate(net.downloadBytesPerSecond)), "
                     + "up \(formatter.networkRate(net.uploadBytesPerSecond))"
@@ -307,17 +307,17 @@ public struct MenuBarRenderModel: Equatable, Sendable {
 
         case .networkUpload:
             if let net = snapshot.network.value {
-                valueText = formatter.networkRate(net.uploadBytesPerSecond)
+                valueText = formatter.menuBarNetworkRate(net.uploadBytesPerSecond)
                 unavailable = false
-                accessibilityValue = "Network upload \(valueText)"
+                accessibilityValue = "Network upload \(formatter.networkRate(net.uploadBytesPerSecond))"
             }
             seriesKey = .networkUpload
 
         case .networkDownload:
             if let net = snapshot.network.value {
-                valueText = formatter.networkRate(net.downloadBytesPerSecond)
+                valueText = formatter.menuBarNetworkRate(net.downloadBytesPerSecond)
                 unavailable = false
-                accessibilityValue = "Network download \(valueText)"
+                accessibilityValue = "Network download \(formatter.networkRate(net.downloadBytesPerSecond))"
             }
             seriesKey = .networkDownload
 
@@ -595,7 +595,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         let probe = formatter.networkUnit == .bits
             ? 999 * 1_000_000 / 8.0
             : 999 * pow(formatter.byteStyle.base, 2)
-        return formatter.networkRate(probe, compact: true)
+        return formatter.menuBarNetworkRate(probe, compact: true)
     }
 
     private static func widestCompactDiskRate(_ formatter: MetricFormatter) -> String {

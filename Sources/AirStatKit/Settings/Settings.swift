@@ -843,6 +843,8 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     public var appearance: AppearanceMode
     public var temperatureUnit: TemperatureUnit
     public var networkRateUnit: NetworkRateUnit
+    /// Write menu bar network rates with a single-letter unit, "111K" for "111KB".
+    public var shortensNetworkRates: Bool
     public var byteUnitStyle: ByteUnitStyle
     public var showsPercentSign: Bool
     /// Drop to a quarter cadence when the menu bar item is not visible.
@@ -859,6 +861,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
                 appearance: AppearanceMode = .system,
                 temperatureUnit: TemperatureUnit = .celsius,
                 networkRateUnit: NetworkRateUnit = .bytes,
+                shortensNetworkRates: Bool = false,
                 byteUnitStyle: ByteUnitStyle = .decimal,
                 showsPercentSign: Bool = true,
                 throttlesWhenOccluded: Bool = true,
@@ -870,6 +873,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.appearance = appearance
         self.temperatureUnit = temperatureUnit
         self.networkRateUnit = networkRateUnit
+        self.shortensNetworkRates = shortensNetworkRates
         self.byteUnitStyle = byteUnitStyle
         self.showsPercentSign = showsPercentSign
         self.throttlesWhenOccluded = throttlesWhenOccluded
@@ -883,7 +887,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower
-        case fetchesPublicIP, showsDockIcon
+        case fetchesPublicIP, showsDockIcon, shortensNetworkRates
     }
 
     public init(from decoder: Decoder) throws {
@@ -893,6 +897,7 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         appearance = c.value(.appearance, or: AppearanceMode.system)
         temperatureUnit = c.value(.temperatureUnit, or: TemperatureUnit.celsius)
         networkRateUnit = c.value(.networkRateUnit, or: NetworkRateUnit.bytes)
+        shortensNetworkRates = c.value(.shortensNetworkRates, or: false)
         byteUnitStyle = c.value(.byteUnitStyle, or: ByteUnitStyle.decimal)
         showsPercentSign = c.value(.showsPercentSign, or: true)
         throttlesWhenOccluded = c.value(.throttlesWhenOccluded, or: true)
