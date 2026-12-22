@@ -220,6 +220,60 @@ struct PanelDetailGrid: View {
     }
 }
 
+// MARK: - Copy row
+
+/// A readout that copies its value when clicked. The value itself says "Copied" for a
+/// moment, so the row needs no button of its own.
+struct PanelCopyRow: View {
+    private let label: String
+    private let value: String
+
+    @State private var isHovering = false
+    @State private var copies = 0
+    @State private var showsCopied = false
+
+    init(_ label: String, _ value: String) {
+        self.label = label
+        self.value = value
+    }
+
+    var body: some View {
+        Button(action: copy) {
+            ReadoutRow(label, showsCopied ? "Copied" : value)
+                .background(
+                    RoundedRectangle(cornerRadius: Design.Radius.control, style: .continuous)
+                        .fill(isHovering ? Design.Palette.track : .clear)
+                        .padding(.horizontal, -Design.Space.xs)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .onHover { hovering in
+            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
+                isHovering = hovering
+            }
+        }
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            showsCopied = true
+            try? await Task.sleep(for: .seconds(1.2))
+            // A second click restarts the task, and this one must not cut it short.
+            guard !Task.isCancelled else { return }
+            showsCopied = false
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(showsCopied ? "Copied" : value)
+        .accessibilityHint("Copies the value")
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+        copies += 1
+    }
+}
+
 // MARK: - Process icons
 
 /// What to draw beside a process name.

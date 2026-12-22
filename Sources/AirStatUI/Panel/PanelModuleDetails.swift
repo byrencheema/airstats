@@ -575,11 +575,11 @@ extension PanelModuleView {
     private var systemDetail: some View {
         section(engine.system) { system in
             VStack(alignment: .leading, spacing: Design.Space.xxs) {
-                ReadoutRow("Model", system.modelName)
-                PanelDetailGrid(entries: [
-                    PanelDetailEntry("Chip", system.chipName),
-                    PanelDetailEntry(system.osName, system.osVersion),
-                ])
+                PanelCopyRow("Model", system.modelName)
+                HStack(spacing: Design.Space.xl) {
+                    PanelCopyRow("Chip", system.chipName)
+                    PanelCopyRow(system.osName, system.osVersion)
+                }
             }
         }
     }
